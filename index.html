@@ -4,14 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Apartment in 3D</title>
+<title>Welcome to my new place</title>
+<meta name="description" content="A 3D model of my apartment. Take the short tour or look around on your own.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Welcome to my new place">
+<meta property="og:description" content="A 3D model of my apartment. Take the short tour or look around on your own.">
+<meta property="og:url" content="https://devang1304.github.io/apartment-3d/">
+<meta property="og:image" content="https://devang1304.github.io/apartment-3d/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2322211F'/%3E%3Cpath d='M6.5 16.5 16 8l9.5 8.5V25h-19z' fill='%23F4F3EF'/%3E%3Crect x='14' y='18.5' width='4' height='6.5' fill='%23B98A47'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  /* layout: the model beside a short rail of viewing switches */
-  --paper:#F4F3EF; --panel:#FFFFFF; --ink:#22211F; --muted:#66625B; --line:#DDDAD2; --pine:#B98A47;
+  /* layout: an invitation. The live model is the page; a tour bar sits under it and a short list of places to go beside it */
+  --paper:#F4F3EF; --panel:#FFFFFF; --ink:#22211F; --muted:#66625B; --line:#DDDAD2; --pine:#B98A47; --cta-ink:#1E1B16; --stage:#DEDBD3;
   --display:"Bricolage Grotesque","Avenir Next","Segoe UI",sans-serif;
   --body:"Figtree","Avenir Next","Segoe UI",system-ui,sans-serif;
 }
@@ -19,66 +29,152 @@
   :root{ --paper:#1B1A18; --panel:#252422; --ink:#ECE9E2; --muted:#A8A39A; --line:#3A3835; --pine:#D2A765; color-scheme:dark; }
 }
 *{box-sizing:border-box}
+[hidden]{display:none !important}
 html,body{margin:0}
 body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5}
-.wrap{max-width:1280px;margin:0 auto;padding:28px 20px 40px;display:flex;flex-direction:column;gap:24px}
-h1{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-0.01em;font-size:clamp(28px,4vw,40px);line-height:1.08;font-weight:700}
+.wrap{max-width:1240px;margin:0 auto;padding:26px 20px 36px;display:flex;flex-direction:column;gap:20px}
+header{display:flex;flex-direction:column;gap:6px}
+h1{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-0.015em;font-size:clamp(30px,4.4vw,46px);line-height:1.05;font-weight:700}
+h2{font-family:var(--display);margin:0;font-size:28px;line-height:1.1;font-weight:700;letter-spacing:-0.01em}
 p{margin:0}
-.lede{color:var(--muted);max-width:68ch}
-header{display:flex;flex-direction:column;gap:8px}
-.stage{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:20px;align-items:start}
-.view{position:sticky;top:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-#room{display:block;width:100%;aspect-ratio:16/11;touch-action:none;cursor:grab;outline-offset:-3px}
+.lede{color:var(--muted);max-width:60ch;font-size:17px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:20px;align-items:start}
+.view{position:sticky;top:12px;background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.canvasbox{position:relative;background:var(--stage)}
+#room{display:block;width:100%;aspect-ratio:16/10;touch-action:none;cursor:grab;outline-offset:-3px;transition:opacity .18s}
+#room.dim{opacity:0}
 #room:active{cursor:grabbing}
 #room:focus-visible{outline:3px solid var(--pine)}
 .labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .lab{position:absolute;transform:translate(-50%,-50%);font-size:12px;line-height:1.2;font-weight:700;color:#fff;background:rgba(28,27,25,.66);padding:3px 8px;border-radius:6px;white-space:nowrap}
-.zoom{position:absolute;right:12px;bottom:12px;display:flex;gap:6px}
-.tools{position:absolute;right:12px;top:12px;display:flex;gap:6px}
-.hint{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 130px);font-size:13px;line-height:1.35;color:#fff;background:rgba(20,20,20,.6);padding:5px 10px;border-radius:10px;pointer-events:none;transition:opacity .5s}
-.hint.off{opacity:0}
-.view:fullscreen{border:0;border-radius:0}
-.view:fullscreen #room{aspect-ratio:auto;height:100%}
-.rail{display:flex;flex-direction:column;gap:14px}
-.group{display:flex;flex-direction:column;gap:6px}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:#5d5952;font-weight:600;pointer-events:none}
+.hint{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 172px);font-size:14px;line-height:1.35;color:#fff;background:rgba(20,20,20,.62);padding:6px 11px;border-radius:10px;pointer-events:none;transition:opacity .5s}
+.hint.off,.hint:empty{opacity:0}
+.tools{position:absolute;right:12px;top:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.tools button{font-size:13px;min-height:34px;padding:5px 10px;color:#22211F;background:rgba(255,255,255,.92);border-color:rgba(0,0,0,.14)}
+.pad{position:absolute;right:12px;bottom:12px;display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(2,44px);gap:5px}
+.pad button{padding:0;min-height:0;display:grid;place-items:center;border-radius:11px;touch-action:none;user-select:none;-webkit-user-select:none;color:#22211F;background:rgba(255,255,255,.92);border-color:rgba(0,0,0,.14)}
+.pad svg{width:20px;height:20px;pointer-events:none}
+#pad-up{grid-column:2;grid-row:1}
+#pad-left{grid-column:1;grid-row:2}
+#pad-down{grid-column:2;grid-row:2}
+#pad-right{grid-column:3;grid-row:2}
+.help{position:absolute;right:12px;top:54px;width:min(310px,calc(100% - 24px));background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 14px 40px rgba(0,0,0,.22);z-index:3}
+.help ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px}
+.help button{align-self:flex-start}
+.welcome{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(30,28,25,.3);z-index:4}
+.welcome .card{background:var(--panel);color:var(--ink);border-radius:16px;padding:22px 22px 20px;max-width:390px;display:flex;flex-direction:column;gap:10px;box-shadow:0 18px 50px rgba(0,0,0,.28)}
+.welcome p{color:var(--muted)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.tourbar{border-top:1px solid var(--line);padding:12px 14px}
+.tour-idle{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap}
+.tour-idle span{color:var(--muted)}
+.tour-live{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 18px;align-items:center}
+.tour-text{display:flex;flex-direction:column;gap:2px}
+.step{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.tour-text b{font-family:var(--display);font-size:21px;line-height:1.2}
+.tour-text p{color:var(--muted);max-width:62ch}
+.tour-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rail{display:flex;flex-direction:column;gap:18px}
+.group{display:flex;flex-direction:column;gap:8px}
 .group > span{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.opts{display:flex;flex-wrap:wrap;gap:6px}
-button{font:inherit;font-size:14px;font-weight:500;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;min-height:34px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;font-size:15px;font-weight:500;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 14px;cursor:pointer;min-height:40px}
 button:hover{border-color:var(--ink)}
 button:focus-visible{outline:3px solid var(--pine);outline-offset:1px}
+button:disabled{opacity:.45;cursor:default}
 button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+button.primary{background:var(--pine);border-color:var(--pine);color:var(--cta-ink);font-weight:700}
+button.quiet{background:transparent;border-color:transparent;color:var(--muted)}
+details.more{border-top:1px solid var(--line);padding-top:14px}
+details.more summary{cursor:pointer;font-weight:600;color:var(--muted)}
+#more{display:flex;flex-direction:column;gap:16px;margin-top:14px}
 .small{font-size:14px;color:var(--muted)}
+.view:fullscreen{border:0;border-radius:0;width:100%;height:100%}
+.view:fullscreen .canvasbox{flex:1;min-height:0}
+.view:fullscreen #room{aspect-ratio:auto;height:100%;max-height:none}
 @media (max-width:960px){
+  .wrap{padding-top:20px;gap:16px}
   .stage{grid-template-columns:minmax(0,1fr)}
-  .view{top:0;z-index:5;border-radius:0 0 14px 14px}
-  #room{aspect-ratio:4/3}
-  .view:fullscreen #room{aspect-ratio:auto}
+  .view{top:0;z-index:5;margin:0 -20px;border-left:0;border-right:0;border-radius:0}
+  #room{aspect-ratio:1/1;max-height:58vh}
+  .tour-live{grid-template-columns:minmax(0,1fr)}
+  .welcome{align-items:flex-end}
+  .hint{font-size:13px}
+  .lede{font-size:15px}
+  .tourbar{padding:10px 20px}
 }
+@media (max-height:600px){ .view{position:static} }
+@media (prefers-reduced-motion: reduce){ #room,.hint{transition:none} }
 </style>
 </head>
 <body>
 <div class="wrap">
 
 <header>
-  <h1>Apartment in 3D</h1>
-  <p class="lede">A one-bedroom drawn to scale: bedroom, living area with a standing desk, kitchen, closets and bath. Pick a view, then drag to look around and scroll or pinch to zoom. The room views let you walk: click or tap the floor to go there.</p>
+  <h1>Welcome to my new place</h1>
+  <p class="lede">A 3D model of the apartment, drawn to scale. Take the short tour, or look around on your own.</p>
 </header>
 
-<section class="stage" aria-label="Model and views">
-  <div class="view">
-    <canvas id="room" tabindex="0" aria-label="3D model of the apartment. Drag to look around, scroll to zoom, arrow keys to move."></canvas>
-    <div class="labels" id="labels" aria-hidden="true"></div>
-    <span class="hint" id="hint">Drag to look around</span>
-    <div class="tools">
-      <button type="button" id="reset">Reset view</button>
-      <button type="button" id="full">Full screen</button>
+<section class="stage" aria-label="The apartment in 3D">
+  <div class="view" id="view">
+    <div class="canvasbox">
+      <canvas id="room" tabindex="0" aria-label="3D model of the apartment. Drag to look around, pinch or scroll to zoom, or use the arrow buttons."></canvas>
+      <div class="labels" id="labels" aria-hidden="true"></div>
+      <p class="loading" id="loading">Loading the model</p>
+      <span class="hint" id="hint"></span>
+      <div class="tools">
+        <button type="button" id="helpbtn" aria-expanded="false" aria-controls="help">How to move</button>
+        <button type="button" id="reset">Reset view</button>
+        <button type="button" id="full">Full screen</button>
+      </div>
+      <div class="pad" role="group" aria-label="Move the view">
+        <button type="button" id="pad-up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+        <button type="button" id="pad-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <button type="button" id="pad-down"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <button type="button" id="pad-right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+      <div class="help" id="help" hidden>
+        <b>How to move</b>
+        <ul id="help-list"></ul>
+        <button type="button" id="help-close">Got it</button>
+      </div>
+      <div class="welcome" id="welcome">
+        <div class="card">
+          <h2>Come on in</h2>
+          <p>This is a model of the apartment that you can turn, zoom and walk through. Start with the short tour, or go straight in.</p>
+          <div class="row">
+            <button type="button" class="primary" id="w-tour">Take the tour</button>
+            <button type="button" id="w-explore">Explore on my own</button>
+          </div>
+        </div>
+      </div>
     </div>
-    <div class="zoom">
-      <button type="button" id="zoomin" aria-label="Zoom in">+</button>
-      <button type="button" id="zoomout" aria-label="Zoom out">&minus;</button>
+    <div class="tourbar">
+      <div class="tour-idle" id="tour-idle">
+        <span id="tour-idle-text">First time here? Six stops, about a minute.</span>
+        <button type="button" class="primary" id="tour-start">Take the tour</button>
+      </div>
+      <div class="tour-live" id="tour-live" hidden>
+        <div class="tour-text" aria-live="polite">
+          <span class="step" id="tour-step"></span>
+          <b id="tour-name"></b>
+          <p id="tour-say"></p>
+        </div>
+        <div class="tour-nav">
+          <button type="button" id="tour-back">Back</button>
+          <button type="button" class="primary" id="tour-next">Next</button>
+          <button type="button" class="quiet" id="tour-end">End tour</button>
+        </div>
+      </div>
     </div>
   </div>
-  <div class="rail" id="rail"></div>
+  <div class="rail" id="rail">
+    <details class="more" id="morebox">
+      <summary>More options</summary>
+      <div id="more"></div>
+    </details>
+  </div>
 </section>
 
 <p class="small">Sizes are approximate.</p>
@@ -98,12 +194,12 @@ var STANDS = {
   kallax:{w:57.75, d:15.375, h:23.5}
 };
 var CONTROLS = [
-  {key:'view',   label:'View',  opts:[['unit','Whole apartment'],['top','Floor plan'],['bdoor','Bedroom, from its door'],['bpillow','Bedroom, from the pillow'],['lkit','Living area, from the kitchen'],['ldesk','Living area, from the desk'],['kit','Kitchen'],['entry','From the front door']]},
-  {key:'light',  label:'Light', opts:[['day','Daylight'],['eve','Evening, lights on']]},
-  {key:'walls',  label:'Walls, in the first two views', opts:[['low','Cut low'],['full','Full height']]},
-  {key:'labels', label:'Room labels', opts:[['on','Show'],['off','Hide']]}
+  {key:'view',   label:'Go to',  opts:[['unit','Whole place'],['top','From above'],['entry','Front door'],['kit','Kitchen'],['lkit','Living area'],['bdoor','Bedroom']]},
+  {key:'light',  label:'Time of day', opts:[['day','Day'],['eve','Evening']]},
+  {key:'walls',  label:'Walls in the overview', more:true, opts:[['low','Low'],['full','Full height']]},
+  {key:'labels', label:'Room names', more:true, opts:[['on','Show'],['off','Hide']]}
 ];
-/* view, light and labels are the switches on the page; the rest fixes how the rooms are furnished */
+/* places, time of day and two extras are the switches on the page; the rest fixes how the rooms are furnished */
 var state = {view:'unit', light:'day', bulb:'hue', built:'on', walls:'low', labels:'on', stand:'kallax', lamp2:'flank', bchair:'off', rug:'3x5', bedding:'oat', desk:'window', deskh:'sit', llamps:'2', nook:'off'};
 
 /* ---------- small helpers ---------- */
@@ -118,7 +214,7 @@ CONTROLS.forEach(function(c){
   g.appendChild(el('span', {}, c.label));
   var o = el('div', {'class':'opts'});
   c.opts.forEach(function(op){ o.appendChild(el('button', {type:'button', 'data-key':c.key, 'data-val':op[0], id:'opt-' + c.key + '-' + op[0]}, op[1])); });
-  g.appendChild(o); rail.appendChild(g);
+  g.appendChild(o); if (c.more) byId('more').appendChild(g); else rail.insertBefore(g, byId('morebox'));
 });
 rail.addEventListener('click', function(e){
   var b = e.target.closest('button[data-key]'); if (!b) return;
@@ -143,6 +239,7 @@ try {
 } catch (err) { ok = false; }
 if (!ok) {
   byId('hint').textContent = 'The 3D view needs WebGL, which this browser has switched off.';
+  byId('welcome').hidden = true; byId('loading').hidden = true;
   sync(); return;
 }
 renderer.shadowMap.enabled = true;
@@ -221,6 +318,25 @@ function tileTex(){
     g.strokeRect(0, 0, w, h); g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
   });
 }
+function splashTex(){
+  return canvasTex('splash', 256, 256, function(g, w, h){
+    var r = rng(52), tones = ['#f3f4f4', '#e3e6e8', '#cdd2d6', '#b3bac1', '#9ea6ae', '#e9ebec'];
+    g.fillStyle = '#eceeee'; g.fillRect(0, 0, w, h);
+    for (var y = 0; y < 16; y++) for (var x = 0; x < 16; x++) { g.fillStyle = tones[Math.floor(r() * tones.length)]; g.fillRect(x * 16 + 1, y * 16 + 1, 14, 14); }
+  });
+}
+function quartzTex(){
+  return canvasTex('quartz', 512, 512, function(g, w, h){
+    var r = rng(77);
+    g.fillStyle = '#f6f5f1'; g.fillRect(0, 0, w, h);
+    for (var i = 0; i < 9; i++) {
+      var x = r() * w, y = r() * h, a = r() * Math.PI * 2;
+      g.strokeStyle = 'rgba(118,124,132,' + (0.16 + r() * 0.22).toFixed(2) + ')'; g.lineWidth = 1 + r() * 2.2; g.beginPath(); g.moveTo(x, y);
+      for (var k = 0; k < 16; k++) { a += (r() - 0.5) * 0.9; x += Math.cos(a) * 26; y += Math.sin(a) * 26; g.lineTo(x, y); }
+      g.stroke();
+    }
+  });
+}
 function rugTex(){
   return canvasTex('rug', 360, 600, function(g, w, h){
     var r = rng(36);
@@ -289,7 +405,7 @@ function build(){
     shade: new THREE.MeshBasicMaterial({colorWrite:false, depthWrite:false, shadowSide:THREE.DoubleSide}),   /* unseen, still casts shadow */
     white: std(0xf4f4f0, 0.6),
     cab: std(0xf1f1ed, 0.55),
-    counter: std(0xf6f5f0, 0.3),
+    counter: std(0xffffff, 0.3, {map:quartzTex()}),
     kick: std(0x2c2c2d, 0.8),
     steel: std(0xc2c5c9, 0.38, {metalness:0.35}),
     basin: std(0xd9dcdd, 0.4),
@@ -397,36 +513,74 @@ function build(){
   /* sliding closet door on the bedroom side, with its rail running toward the bed wall */
   bx(199, 231, 0.5, 81.5, 139.3, 140.6, M.door); bx(199, 262, 83, 84.4, 139.5, 140.8, M.rail); bx(201.5, 202.3, 33, 42, 138.5, 139.3, M.black);
 
-  /* ================= kitchen ================= */
-  var CF = 34.5;
-  bx(10, CF, 4, 34.5, 150, 231, M.cab); bx(10, CF - 2.5, 0, 4, 150, 231, M.kick);
+  /* ================= kitchen (from the plan and photos of the room) =================
+     From the divider wall: a tall cabinet with the panel dishwasher at its foot, then a narrow door, the sink
+     over a two-door base, three drawers, the range with the microwave over it, and the corner. */
+  var CF = 34.5, TW = 175, TT = cut ? WH : 100;
+  bx(10, CF, 4, TT, 150, TW, cut ? [M.cab, M.cab, M.cap, M.cab, M.cab, M.cab] : M.cab); bx(10, CF - 2.5, 0, 4, 150, TW, M.kick);
+  seamX(CF, 35.2, 35.5, 150.3, TW - 0.3); seamX(CF, 35.5, Math.min(TT, 100) - 0.3, 162.4, 162.6);
+  bx(CF, CF + 0.9, 31.4, 32, 157, 168, M.black);                                                    /* dishwasher pull */
+  [160.9, 164.1].forEach(function(z){ bx(CF, CF + 0.9, 37.5, 43.5, z - 0.3, z + 0.3, M.black); });
+  if (!cut) { seamX(CF, 57.8, 58.1, 150.3, TW - 0.3); [160.9, 164.1].forEach(function(z){ bx(CF, CF + 0.9, 59.5, 65.5, z - 0.3, z + 0.3, M.black); }); }
+  /* base cabinets and worktop */
+  bx(10, CF, 4, 34.5, TW, 231, M.cab); bx(10, CF - 2.5, 0, 4, TW, 231, M.kick);
   bx(10, CF, 4, 34.5, 261, 292, M.cab); bx(10, CF - 2.5, 0, 4, 261, 292, M.kick);
   bx(CF, 46, 4, 34.5, 267, 292, M.cab); bx(CF, 46, 0, 4, 269.5, 292, M.kick);
-  bx(10, CF + 1, 34.5, 36, 150, 231, M.counter); bx(10, CF + 1, 34.5, 36, 261, 292, M.counter); bx(CF + 1, 46, 34.5, 36, 266, 292, M.counter);
-  [174, 192, 210].forEach(function(z){ seamX(CF, 4.5, 34.2, z - 0.1, z + 0.1); });
-  [[171, 26, 31], [189.5, 26, 31], [194.5, 26, 31], [212.5, 26, 31], [228.5, 26, 31]].forEach(function(p){ bx(CF, CF + 0.9, p[1], p[2], p[0] - 0.3, p[0] + 0.3, M.black); });
-  /* sink and black tap */
-  bx(14.5, 30.5, 35.7, 36.06, 181, 203, M.steel); bx(16, 29, 36.06, 36.1, 182.5, 201.5, M.basin).castShadow = false;
-  cyl(0.55, 0.55, 11, 12.6, 36, 192, M.black); bx(12.6, 21, 46.4, 47.2, 191.6, 192.4, M.black); bx(11.9, 13.3, 38, 38.6, 193.5, 196, M.black);
+  bx(10, CF + 1, 34.5, 36, TW, 231, M.counter); bx(10, CF + 1, 34.5, 36, 261, 292, M.counter); bx(CF + 1, 46, 34.5, 36, 266, 292, M.counter);
+  [184, 198.5, 213].forEach(function(z){ seamX(CF, 4.5, 34.2, z - 0.1, z + 0.1); });
+  [16.6, 27.3].forEach(function(y){ seamX(CF, y, y + 0.3, 213.2, 230.8); });                         /* three drawers */
+  [182.5, 196.9, 200.1].forEach(function(z){ bx(CF, CF + 0.9, 26, 31.5, z - 0.3, z + 0.3, M.black); });
+  [13.8, 24.6, 31.4].forEach(function(y){ bx(CF, CF + 0.9, y, y + 0.6, 218.5, 225.5, M.black); });
+  /* sink and tap */
+  bx(14.5, 30.5, 35.7, 36.06, 187.5, 209.5, M.steel); bx(16, 29, 36.06, 36.1, 189, 208, M.basin).castShadow = false;
+  cyl(0.55, 0.55, 11, 12.6, 36, 198.5, M.black); bx(12.6, 21, 46.4, 47.2, 198.1, 198.9, M.black); bx(11.9, 13.3, 38, 38.6, 200, 202.5, M.black);
   /* electric range */
   bx(10, 35.5, 0, 35.8, 231.2, 260.8, M.steel); bx(10, 35.6, 35.8, 36.15, 231.2, 260.8, M.glass);
   [[17, 238.5, 3.6], [17, 253.5, 4.4], [28, 238.5, 4.4], [28, 253.5, 3.6]].forEach(function(b){ cyl(b[2], b[2], 0.06, b[0], 36.15, b[1], std(0x303033, 0.4)).castShadow = false; });
   bx(35.5, 35.75, 7, 27, 233.5, 258.5, M.glass); bx(35.5, 35.75, 30.5, 35, 231.6, 260.4, M.glass); bx(35.75, 37, 28, 29, 233.5, 258.5, M.steel);
-  /* upper cabinets and hood: left out when the walls are cut low, so the worktop shows */
+  /* grey and white mosaic between the worktop and the wall cabinets */
+  function splash(dir, a0, a1, c){
+    var t = splashTex().clone(); t.needsUpdate = true; t.repeat.set((a1 - a0) / 18, 1);
+    face(dir, a0, a1, c, 36, 54, clipped(std(0xffffff, 0.35, {map:t})));
+  }
+  splash('+x', TW, 292, 10.12); splash('-z', 10, 46, 291.88);
+  /* wall cabinets and the microwave over the range: left out when the walls are cut low, so the worktop shows */
   if (!cut) {
-    bx(10, 22, 54, 94, 150, 231, M.cab); bx(10, 22, 54, 94, 261, 292, M.cab); bx(22, 46, 54, 94, 280, 292, M.cab);
-    bx(10, 22, 68, 94, 231, 261, M.cab); bx(10, 27, 62, 68, 231.3, 260.7, M.steel); bx(46, 76, 72, 94, 268, 292, M.cab);
-    [168, 186, 204, 222, 246, 276.5].forEach(function(z){ seamX(22, 54.3, 93.7, z - 0.1, z + 0.1); });
-    seamZ(280, 54.3, 93.7, 33.9, 34.1); seamZ(268, 72.3, 93.7, 60.9, 61.1);
+    bx(10, 22, 54, 92, TW, 231, M.cab);
+    [189, 203, 217].forEach(function(z){ seamX(22, 54.3, 91.7, z - 0.1, z + 0.1); });
+    [187.6, 190.4, 215.6, 218.4].forEach(function(z){ bx(22, 22.9, 55.2, 61.2, z - 0.3, z + 0.3, M.black); });
+    bx(10, 26, 54.5, 71, 231.3, 260.7, M.steel); bx(26, 26.25, 56, 69.5, 238.6, 259.8, M.glass); bx(26.25, 27.3, 57, 68.5, 237.5, 238.2, M.steel);
+    bx(10, 22, 71, 92, 231, 261, M.cab); seamX(22, 71.3, 91.7, 245.9, 246.1);
+    [244.6, 247.4].forEach(function(z){ bx(22, 22.9, 72, 77, z - 0.3, z + 0.3, M.black); });
   }
   /* fridge */
   bx(46, 76, 0, 70, 262, 292, M.steel);
   seamZ(262, 26.8, 27.1, 46.2, 75.8); seamZ(262, 27.1, 69.8, 60.9, 61.1);
   bx(59.1, 59.8, 34, 58, 260.7, 262, M.steel); bx(62.2, 62.9, 34, 58, 260.7, 262, M.steel); bx(52, 70, 22.4, 23.1, 260.7, 262, M.steel);
-  /* island: about 30 x 55 */
-  bx(69, 93, 4, 34.5, 173, 226, M.cab); bx(70, 92, 0, 4, 174, 225, M.kick); bx(68, 98, 34.5, 36, 172, 227, M.counter);
-  [190.7, 208.3].forEach(function(z){ seamX(69, 4.5, 34.2, z - 0.1, z + 0.1); });
-  [188, 193.4, 211].forEach(function(z){ bx(68.1, 69, 26, 31, z - 0.3, z + 0.3, M.black); });
+  /* island, used as the breakfast table: open shelves at the living-area end, an open end on black legs toward the fridge */
+  bx(68, 98, 34.5, 36, 172, 227, M.counter);
+  [172, 193.25].forEach(function(z){ bx(70, 96, 3, 34.5, z, z + 0.75, M.white); });
+  [3, 13.5, 24].forEach(function(y){ bx(70, 96, y, y + 0.75, 172.75, 193.25, M.white); });
+  bx(82.6, 83.4, 3.75, 34.5, 172.75, 193.25, M.white);
+  [[70.2, 172.2], [93.8, 172.2], [70.2, 191.8], [93.8, 191.8]].forEach(function(p){ bx(p[0], p[0] + 2, 0, 3, p[1], p[1] + 2, M.black); });
+  [70, 94].forEach(function(x){ bx(x, x + 2, 0, 34.5, 224, 226, M.black); });
+  bx(72, 94, 30, 34.5, 224.3, 225.7, M.black);
+  [70.3, 94.7].forEach(function(x){ bx(x, x + 1, 29, 34.5, 194, 224, M.white); });
+  /* two black stools at the open end, one on each long side */
+  function stool(x, z){
+    cyl(6.2, 6.2, 1.3, x, 22.7, z, M.black);
+    [[-3.9, -3.9], [3.9, -3.9], [-3.9, 3.9], [3.9, 3.9]].forEach(function(p){ bx(x + p[0] - 0.6, x + p[0] + 0.6, 0, 22.7, z + p[1] - 0.6, z + p[1] + 0.6, M.black); });
+    [8, 15].forEach(function(y){
+      [-3.9, 3.9].forEach(function(o){
+        bx(x - 3.9, x + 3.9, y, y + 0.9, z + o - 0.4, z + o + 0.4, M.black);          /* rungs front and back */
+        bx(x + o - 0.4, x + o + 0.4, y - 2, y - 1.1, z - 3.9, z + 3.9, M.black);      /* and the side pair a little lower */
+      });
+    });
+  }
+  stool(65, 212); stool(101, 212);
+  /* white 13-gallon swing-top bin just off the open end, on the worktop side, near the fridge */
+  bx(62.7, 75.8, 0, 21, 230.6, 240.9, M.white); bx(62, 76.5, 21, 22.4, 230, 241.5, M.white);
+  var lid = add(new THREE.CylinderGeometry(5 * IN, 5 * IN, 13.6 * IN, 24), M.white, 69.25, 21.6, 235.75); lid.rotation.z = Math.PI / 2;
   /* white air fryer in the corner, rice cooker beside it */
   bx(13, 26, 36, 49.5, 276, 290, M.white); bx(26, 26.2, 44.5, 48.5, 278.5, 287.5, M.black); bx(26, 27.6, 39.5, 41.3, 280, 286, M.white);
   cyl(5, 5, 8, 39.5, 36, 283, M.white); cyl(4, 5, 1.3, 39.5, 44, 283, M.seam);
@@ -582,7 +736,7 @@ function build(){
 
   /* ================= built-in lights =================
      Two ceiling lights in the kitchen, one in front of the front door, three in the bath, one in the closet,
-     and a strip under the kitchen wall cabinets. Their exact spots are guessed. */
+     and a strip under the kitchen wall cabinets. The ceiling spots are guessed. */
   var builtOn = eve && state.built === 'on';
   function glow(k){ return std(0xf7f5ee, 0.6, {emissive:0xffe2b8, emissiveIntensity: builtOn ? k : 0}); }
   function ceilingLight(x, z, r, power, angle, shadow){
@@ -599,10 +753,10 @@ function build(){
   ceilingLight(188, 256, 3, 0); ceilingLight(258, 252, 3, 0); ceilingLight(222, 256, 3, 14, 1.2, 512);   /* the three bath lights are lit as one */
   ceilingLight(229, 182, 4.5, 9, 1.2, 512);
   if (!cut) {
-    [[150.5, 230.5], [261.5, 291.5]].forEach(function(u){ bx(19.6, 20.6, 53.5, 53.95, u[0], u[1], glow(2.4)).castShadow = false; });
-    bx(22, 45.5, 53.5, 53.95, 281, 282, glow(2.4)).castShadow = false;
+    bx(19.6, 20.6, 53.5, 53.95, 175.5, 230.5, glow(2.4)).castShadow = false;
+    bx(18, 24, 54.2, 54.5, 238, 254, glow(2.4)).castShadow = false;      /* the microwave's own light over the range */
   }
-  if (builtOn) [[21, 168], [21, 212], [24, 276]].forEach(function(u){ var ul = new THREE.PointLight(0xffe6c4, 1, 1.6, 2); ul.position.set(u[0] * IN, 51 * IN, u[1] * IN); root.add(ul); });
+  if (builtOn) [[21, 189], [21, 217], [21, 246]].forEach(function(u){ var ul = new THREE.PointLight(0xffe6c4, 1, 1.6, 2); ul.position.set(u[0] * IN, 51 * IN, u[1] * IN); root.add(ul); });
 
   /* ================= light ================= */
   if (eve) {
@@ -767,8 +921,8 @@ var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matc
 function hint(msg){
   var h = byId('hint');
   h.textContent = msg || (MODE === 'walk'
-    ? (coarse ? 'Drag to look. Tap the floor to walk there. Pinch to move.' : 'Drag to look. Click the floor to walk there. Scroll or arrow keys to move.')
-    : (coarse ? 'Drag to turn. Two fingers slide and zoom. Double-tap to centre.' : 'Drag to turn, right-drag to slide, scroll to zoom, double-click to centre.'));
+    ? (coarse ? 'Drag to look around. Tap the floor to walk there.' : 'Drag to look around. Click the floor to walk there.')
+    : (coarse ? 'Drag to turn it. Pinch to zoom.' : 'Drag to turn it. Scroll to zoom.'));
   h.classList.remove('off'); clearTimeout(hintT);
   hintT = setTimeout(function(){ if (msg) hint(); else h.classList.add('off'); }, msg ? 2600 : 8000);
 }
@@ -826,7 +980,7 @@ canvas.addEventListener('pointermove', function(e){
 canvas.addEventListener('contextmenu', function(e){ e.preventDefault(); });
 
 /* the wheel zooms once the view is in use, so scrolling the page past it never gets caught */
-document.addEventListener('pointerdown', function(e){ if (!canvas.parentNode.parentNode.contains(e.target)) armed = false; }, true);
+document.addEventListener('pointerdown', function(e){ if (!canvas.closest('.stage').contains(e.target)) armed = false; }, true);
 document.addEventListener('wheel', function(e){ if (e.target !== canvas) armed = false; }, {capture:true, passive:true});
 canvas.addEventListener('wheel', function(e){
   var free = armed || e.ctrlKey || document.fullscreenElement || document.documentElement.scrollHeight - window.innerHeight < 60;
@@ -861,12 +1015,10 @@ canvas.addEventListener('keydown', function(e){
   e.preventDefault(); stopTween(); place(); render();
 });
 function nudge(dir){ stopTween(); if (MODE === 'walk') forward(dir * 14); else zoomAt(dir > 0 ? 0.8 : 1.25); place(); render(); }
-byId('zoomin').addEventListener('click', function(){ nudge(1); });
-byId('zoomout').addEventListener('click', function(){ nudge(-1); });
 byId('reset').addEventListener('click', function(){ setView(); render(); });
 
 /* full screen, where the browser allows it */
-var viewBox = canvas.parentNode, fullBtn = byId('full');
+var viewBox = canvas.closest('.view'), fullBtn = byId('full');
 if (!viewBox.requestFullscreen || document.fullscreenEnabled === false) fullBtn.hidden = true;
 fullBtn.addEventListener('click', function(){
   try {
@@ -879,8 +1031,111 @@ document.addEventListener('fullscreenchange', function(){ fullBtn.textContent = 
 if (window.ResizeObserver) new ResizeObserver(function(){ resize(); render(); }).observe(canvas);
 window.addEventListener('resize', function(){ resize(); render(); });
 
-function start(){ sync(); build(); resize(); setView(); render(); }
-window.__room = {set:function(patch){ for (var k in patch) state[k] = patch[k]; sync(); build(); setView(); draw(); }, orbit:orbit, walk:walk, mode:function(){ return MODE; }};
+/* ---------- the visitor's side: welcome card, guided tour, arrow buttons, help ---------- */
+function show(id, on){ byId(id).hidden = !on; }
+
+/* going to a place: a short fade hides the jump, and the walls rebuild when the way of moving changes */
+function apply(v){ state.view = v; sync(); if (modeOf(v) !== MODE) build(); setView(); padLabels(); draw(); }
+function go(v){
+  if (still) { apply(v); return; }
+  canvas.classList.add('dim');
+  setTimeout(function(){ apply(v); canvas.classList.remove('dim'); }, 190);
+}
+rail.addEventListener('click', function(e){
+  var b = e.target.closest('button[data-key="view"]'); if (!b) return;
+  e.stopPropagation(); endTour(); closeWelcome(); go(b.getAttribute('data-val'));
+}, true);
+
+/* the tour: six stops in the order of a visit, each with one line about what you are looking at */
+var TOUR = [
+  {view:'unit',  name:'The whole place', say:'One bedroom, with the living area and kitchen in one open room. The walls are cut low here so you can see into every room.'},
+  {view:'entry', name:'Front door',      say:'You come in here. The kitchen is on the left, and the living area and windows are straight ahead.'},
+  {view:'kit',   name:'Kitchen',         say:'Looking back at the kitchen from the living area. The breakfast table with its two stools sits in the middle.'},
+  {view:'lkit',  name:'Living area',     say:'The desk sits in front of the big window.'},
+  {view:'bdoor', name:'Bedroom',         say:'Through the door off the living area. The closet and the bath are next to it.'},
+  {view:'top',   name:'From above',      say:'The whole layout at a glance. That is the tour. Now drag, zoom or walk around on your own.'}
+];
+var tourAt = -1;
+function tourShow(i){
+  if (i === 0 && state.walls !== 'low') { state.walls = 'low'; sync(); build(); }   /* the first stop talks about the low walls */
+  tourAt = i;
+  var s = TOUR[i];
+  show('tour-idle', false); show('tour-live', true);
+  byId('tour-step').textContent = 'Stop ' + (i + 1) + ' of ' + TOUR.length;
+  byId('tour-name').textContent = s.name; byId('tour-say').textContent = s.say;
+  byId('tour-back').disabled = i === 0;
+  byId('tour-next').textContent = i === TOUR.length - 1 ? 'Finish' : 'Next';
+  go(s.view);
+}
+function endTour(){
+  if (tourAt < 0) return;
+  tourAt = -1;
+  show('tour-live', false); show('tour-idle', true);
+  byId('tour-idle-text').textContent = 'That was the tour.';
+  byId('tour-start').textContent = 'Take it again';
+}
+byId('tour-start').addEventListener('click', function(){ closeWelcome(); tourShow(0); byId('tour-next').focus({preventScroll:true}); });
+byId('tour-next').addEventListener('click', function(){ if (tourAt >= TOUR.length - 1) endTour(); else tourShow(tourAt + 1); });
+byId('tour-back').addEventListener('click', function(){ if (tourAt > 0) tourShow(tourAt - 1); });
+byId('tour-end').addEventListener('click', endTour);
+
+/* the welcome card: the model turns slowly behind it, which shows that it is a thing you can move */
+var welcomeOpen = true;
+function spin(){
+  if (still) return;
+  var last = performance.now();
+  (function tick(){
+    if (!welcomeOpen) return;
+    var now = performance.now(); orbit.th += Math.min(50, now - last) * 0.00009; last = now;
+    place(); draw(); requestAnimationFrame(tick);
+  })();
+}
+function closeWelcome(){ if (!welcomeOpen) return; welcomeOpen = false; show('welcome', false); hint(); }
+byId('w-tour').addEventListener('click', function(){ closeWelcome(); tourShow(0); byId('tour-next').focus({preventScroll:true}); });
+byId('w-explore').addEventListener('click', function(){ closeWelcome(); canvas.focus({preventScroll:true}); });
+
+/* arrow buttons: left and right turn, up and down go closer and back (or step, inside a room). Hold one to keep going. */
+var PAD = {up:[1, 0], down:[-1, 0], left:[0, 1], right:[0, -1]};
+function padMove(dir, small){
+  stopTween();
+  var f = PAD[dir][0], t = PAD[dir][1];
+  if (MODE === 'walk') { if (f) forward(f * (small ? 3.5 : 14)); walk.yaw += t * (small ? 0.04 : 0.16); }
+  else { if (f) zoomAt(f > 0 ? (small ? 0.965 : 0.8) : (small ? 1.036 : 1.25)); orbit.th += t * (small ? 0.035 : 0.12); }
+  place(); render();
+}
+function padLabels(){
+  var w = MODE === 'walk', names = {up:w ? 'Step forward' : 'Closer', down:w ? 'Step back' : 'Farther away', left:'Turn left', right:'Turn right'};
+  for (var k in names) { byId('pad-' + k).setAttribute('aria-label', names[k]); byId('pad-' + k).title = names[k]; }
+}
+Object.keys(PAD).forEach(function(dir){
+  var b = byId('pad-' + dir), wait = 0, again = 0;
+  function stop(){ clearTimeout(wait); clearInterval(again); }
+  b.addEventListener('pointerdown', function(e){
+    e.preventDefault(); stop(); padMove(dir);
+    wait = setTimeout(function(){ again = setInterval(function(){ padMove(dir, true); }, 45); }, 320);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function(n){ b.addEventListener(n, stop); });
+  b.addEventListener('click', function(e){ if (e.detail === 0) padMove(dir); });   /* keyboard */
+  b.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+});
+
+/* help on request, in the words for the device in hand */
+function helpOpen(on){
+  if (on) {
+    var ul = byId('help-list'); ul.textContent = '';
+    (coarse
+      ? ['Drag with one finger to look around.', 'Pinch with two fingers to zoom.', 'Inside a room, tap the floor to walk there.', 'Or use the arrows in the corner. Hold one to keep going.']
+      : ['Drag to look around.', 'Scroll to zoom. Click the model once first.', 'Inside a room, click the floor to walk there.', 'Or use the arrows in the corner. Hold one to keep going.']
+    ).forEach(function(t){ ul.appendChild(el('li', {}, t)); });
+  }
+  show('help', on); byId('helpbtn').setAttribute('aria-expanded', String(on));
+}
+byId('helpbtn').addEventListener('click', function(){ helpOpen(byId('help').hidden); });
+byId('help-close').addEventListener('click', function(){ helpOpen(false); byId('helpbtn').focus({preventScroll:true}); });
+canvas.addEventListener('pointerdown', function(){ helpOpen(false); });
+
+function start(){ sync(); build(); resize(); setView(); padLabels(); show('loading', false); render(); spin(); }
+window.__room = {set:function(patch){ for (var k in patch) state[k] = patch[k]; sync(); build(); setView(); padLabels(); draw(); }, orbit:orbit, walk:walk, mode:function(){ return MODE; }};
 start();
 })();
 </script>
