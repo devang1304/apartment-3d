@@ -28,13 +28,17 @@ p{margin:0}
 header{display:flex;flex-direction:column;gap:8px}
 .stage{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:20px;align-items:start}
 .view{position:sticky;top:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-#room{display:block;width:100%;aspect-ratio:16/11;touch-action:pan-y;cursor:grab;outline-offset:-3px}
+#room{display:block;width:100%;aspect-ratio:16/11;touch-action:none;cursor:grab;outline-offset:-3px}
 #room:active{cursor:grabbing}
 #room:focus-visible{outline:3px solid var(--pine)}
 .labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .lab{position:absolute;transform:translate(-50%,-50%);font-size:12px;line-height:1.2;font-weight:700;color:#fff;background:rgba(28,27,25,.66);padding:3px 8px;border-radius:6px;white-space:nowrap}
 .zoom{position:absolute;right:12px;bottom:12px;display:flex;gap:6px}
-.hint{position:absolute;left:12px;bottom:12px;font-size:13px;color:#fff;background:rgba(20,20,20,.55);padding:4px 10px;border-radius:999px}
+.tools{position:absolute;right:12px;top:12px;display:flex;gap:6px}
+.hint{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 130px);font-size:13px;line-height:1.35;color:#fff;background:rgba(20,20,20,.6);padding:5px 10px;border-radius:10px;pointer-events:none;transition:opacity .5s}
+.hint.off{opacity:0}
+.view:fullscreen{border:0;border-radius:0}
+.view:fullscreen #room{aspect-ratio:auto;height:100%}
 .rail{display:flex;flex-direction:column;gap:14px}
 .group{display:flex;flex-direction:column;gap:6px}
 .group > span{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -48,6 +52,7 @@ button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-colo
   .stage{grid-template-columns:minmax(0,1fr)}
   .view{top:0;z-index:5;border-radius:0 0 14px 14px}
   #room{aspect-ratio:4/3}
+  .view:fullscreen #room{aspect-ratio:auto}
 }
 </style>
 </head>
@@ -56,14 +61,18 @@ button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-colo
 
 <header>
   <h1>Apartment in 3D</h1>
-  <p class="lede">A one-bedroom drawn to scale: bedroom, living area with a standing desk, kitchen, closets and bath. Pick a view, switch between daylight and evening, and drag the model to look around.</p>
+  <p class="lede">A one-bedroom drawn to scale: bedroom, living area with a standing desk, kitchen, closets and bath. Pick a view, then drag to look around and scroll or pinch to zoom. The room views let you walk: click or tap the floor to go there.</p>
 </header>
 
 <section class="stage" aria-label="Model and views">
   <div class="view">
-    <canvas id="room" tabindex="0" aria-label="3D model of the apartment. Drag or use the arrow keys to look around."></canvas>
+    <canvas id="room" tabindex="0" aria-label="3D model of the apartment. Drag to look around, scroll to zoom, arrow keys to move."></canvas>
     <div class="labels" id="labels" aria-hidden="true"></div>
     <span class="hint" id="hint">Drag to look around</span>
+    <div class="tools">
+      <button type="button" id="reset">Reset view</button>
+      <button type="button" id="full">Full screen</button>
+    </div>
     <div class="zoom">
       <button type="button" id="zoomin" aria-label="Zoom in">+</button>
       <button type="button" id="zoomout" aria-label="Zoom out">&minus;</button>
@@ -91,10 +100,11 @@ var STANDS = {
 var CONTROLS = [
   {key:'view',   label:'View',  opts:[['unit','Whole apartment'],['top','Floor plan'],['bdoor','Bedroom, from its door'],['bpillow','Bedroom, from the pillow'],['lkit','Living area, from the kitchen'],['ldesk','Living area, from the desk'],['kit','Kitchen'],['entry','From the front door']]},
   {key:'light',  label:'Light', opts:[['day','Daylight'],['eve','Evening, lights on']]},
+  {key:'walls',  label:'Walls, in the first two views', opts:[['low','Cut low'],['full','Full height']]},
   {key:'labels', label:'Room labels', opts:[['on','Show'],['off','Hide']]}
 ];
 /* view, light and labels are the switches on the page; the rest fixes how the rooms are furnished */
-var state = {view:'unit', light:'day', bulb:'hue', built:'on', labels:'on', stand:'kallax', lamp2:'flank', bchair:'off', rug:'3x5', bedding:'oat', desk:'window', deskh:'sit', llamps:'2', nook:'off'};
+var state = {view:'unit', light:'day', bulb:'hue', built:'on', walls:'low', labels:'on', stand:'kallax', lamp2:'flank', bchair:'off', rug:'3x5', bedding:'oat', desk:'window', deskh:'sit', llamps:'2', nook:'off'};
 
 /* ---------- small helpers ---------- */
 function rng(seed){ return function(){ seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -115,7 +125,8 @@ rail.addEventListener('click', function(e){
   var key = b.getAttribute('data-key');
   state[key] = b.getAttribute('data-val');
   sync();
-  if (key === 'view') setView(); else if (key !== 'labels') build();
+  if (key !== 'labels' && (key !== 'view' || modeOf(state.view) !== MODE)) build();
+  if (key === 'view') setView();
   render();
 });
 function sync(){
@@ -125,7 +136,7 @@ function sync(){
 }
 
 /* ---------- three.js scene ---------- */
-var canvas = byId('room');
+var canvas = byId('room'), MODE = 'orbit', BLOCKS = [], CUTY = Infinity;
 var renderer = null, scene, camera, root, ok = true;
 try {
   renderer = new THREE.WebGLRenderer({canvas:canvas, antialias:true, preserveDrawingBuffer:true});
@@ -137,6 +148,7 @@ if (!ok) {
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
+renderer.localClippingEnabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 scene = new THREE.Scene(); scene.background = new THREE.Color(0xdedbd3);
 camera = new THREE.PerspectiveCamera(58, 1.6, 0.05, 80);
@@ -158,7 +170,7 @@ lab('room', 161, 163, 'Laundry');
 lab('room', 157, 202, 'Coats');
 lab('room', 136, 301, 'Entry');
 function placeLabels(){
-  var on = state.labels === 'on' && (state.view === 'unit' || state.view === 'top');
+  var on = state.labels === 'on' && MODE === 'orbit';
   var w = canvas.clientWidth, h = canvas.clientHeight;
   LABS.forEach(function(o){
     var show = on && (o.kind === 'main' || state.view === 'top');
@@ -236,6 +248,12 @@ function clearRoot(){
 function build(){
   clearRoot();
   var eve = state.light === 'eve';
+  /* In the whole-unit views the walls can be cut low so no room hides another. The cut-off parts stay as unseen shadow casters, so the light does not change. */
+  MODE = modeOf(state.view);
+  var cut = MODE === 'orbit' && state.walls === 'low', WH = cut ? 46 : H;
+  var clipY = cut ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), WH * IN)] : null;
+  function clipped(m){ if (clipY) m.clippingPlanes = clipY; return m; }
+  BLOCKS.length = 0; CUTY = cut ? WH * IN : Infinity;
 
   /* ----- drawing helpers: sizes and positions in inches ----- */
   function std(color, rough, extra){ var o = {color:color, roughness:rough == null ? 0.85 : rough, metalness:0}; if (extra) for (var k in extra) o[k] = extra[k]; return new THREE.MeshStandardMaterial(o); }
@@ -258,15 +276,17 @@ function build(){
     var g = new THREE.PlaneGeometry((x1 - x0) * IN, (z1 - z0) * IN);
     if (su) { var uv = g.attributes.uv; uv.setXY(0, x0 / su, -z0 / sv); uv.setXY(1, x1 / su, -z0 / sv); uv.setXY(2, x0 / su, -z1 / sv); uv.setXY(3, x1 / su, -z1 / sv); }
     var me = new THREE.Mesh(g, m); me.position.set((x0 + x1) / 2 * IN, y * IN, (z0 + z1) / 2 * IN); me.rotation.x = up ? -Math.PI / 2 : Math.PI / 2;
-    me.receiveShadow = true; me.castShadow = !up; root.add(me); return me;
+    me.receiveShadow = true; me.castShadow = !up; me.userData.floor = !!up; root.add(me); return me;
   }
 
   var M = {
     wall: std(0xf1f2ef, 0.95),
     ext: std(0xf1f2ef, 0.95, {shadowSide:THREE.DoubleSide}),
     cap: std(0x3a3936, 0.9),
-    trim: std(0xf8f8f4, 0.6),
-    door: std(0xe7e7e2, 0.65),
+    trim: clipped(std(0xf8f8f4, 0.6)),
+    door: clipped(std(0xe7e7e2, 0.65)),
+    rail: clipped(std(0x1c1c1e, 0.55)),
+    shade: new THREE.MeshBasicMaterial({colorWrite:false, depthWrite:false, shadowSide:THREE.DoubleSide}),   /* unseen, still casts shadow */
     white: std(0xf4f4f0, 0.6),
     cab: std(0xf1f1ed, 0.55),
     counter: std(0xf6f5f0, 0.3),
@@ -282,14 +302,28 @@ function build(){
     matt: std(0xf3f1ea, 0.95),
     pillow: std(0xf6f4ee, 0.95),
     alu: std(0xc9ccd1, 0.4, {metalness:0.6}),
-    frame: std(0x2b2c2e, 0.6, {shadowSide:THREE.DoubleSide}),
+    frame: clipped(std(0x2b2c2e, 0.6, {shadowSide:THREE.DoubleSide})),
     cushion: std(0xd9ceb9, 0.98)
   };
   M.duvet = std(state.bedding === 'oat' ? 0xdccfb6 : 0xf5f4f0, 0.98);
   var wood = std(0xffffff, 0.62, {map:floorTex()}), tile = std(0xffffff, 0.5, {map:tileTex()});
+  M.shade.userData.ghost = true;
   var wallMats = [M.wall, M.wall, M.cap, M.wall, M.wall, M.wall];
   /* solid: an interior wall as a full box with a dark top, so the plan reads from above */
-  function solid(x0, x1, z0, z1, y0, y1){ return bx(x0, x1, y0 || 0, y1 == null ? H : y1, z0, z1, wallMats); }
+  function solid(x0, x1, z0, z1, y0, y1){
+    y0 = y0 || 0; y1 = y1 == null ? H : y1;
+    if (y0 < 40) BLOCKS.push([x0, x1, z0, z1]);
+    if (!cut) return bx(x0, x1, y0, y1, z0, z1, wallMats);
+    if (y0 < WH) bx(x0, x1, y0, Math.min(y1, WH), z0, z1, wallMats);
+    if (y1 > WH) bx(x0, x1, Math.max(y0, WH), y1, z0, z1, M.shade).receiveShadow = false;
+  }
+  /* ewall: an outer wall, one-sided so it vanishes when seen from outside */
+  function ewall(dir, a0, a1, c, y0, y1){
+    if (y0 < 40) BLOCKS.push(dir.charAt(1) === 'z' ? [a0, a1, c - 1, c + 1] : [c - 1, c + 1, a0, a1]);
+    if (!cut) return face(dir, a0, a1, c, y0, y1, M.ext, true);
+    if (y0 < WH) face(dir, a0, a1, c, y0, Math.min(y1, WH), M.ext, true);
+    if (y1 > WH) face(dir, a0, a1, c, Math.max(y0, WH), y1, M.shade, true).receiveShadow = false;
+  }
   function seamX(x, y0, y1, z0, z1){ bx(x - 0.07, x + 0.07, y0, y1, z0, z1, M.seam).castShadow = false; }
   function seamZ(z, y0, y1, x0, x1){ bx(x0, x1, y0, y1, z - 0.07, z + 0.07, M.seam).castShadow = false; }
 
@@ -297,17 +331,17 @@ function build(){
   bx(-7, 281, -4, -0.25, -7, 317, M.cap).castShadow = false;
   [[0, 274, 0, 141], [10, 145, 141, 292], [145, 165, 224, 310], [106, 145, 292, 310], [145, 274, 141, 224]].forEach(function(r){
     slab(r[0], r[1], r[2], r[3], 0, wood, true, 98, 96);
-    slab(r[0], r[1], r[2], r[3], H, M.ext, false);
+    slab(r[0], r[1], r[2], r[3], H, cut ? M.shade : M.ext, false);
   });
   slab(165, 274, 224, 295, 0, tile, true, 24, 24);
-  slab(165, 274, 224, 295, H, M.ext, false);
+  slab(165, 274, 224, 295, H, cut ? M.shade : M.ext, false);
 
   /* window wall with one large window per room */
   var SILL = 14, HEAD = 98;
   function windowWall(wx0, wx1, g0, g1){
-    face('+z', wx0, wx1, 0, 0, SILL, M.ext, true); face('+z', wx0, wx1, 0, HEAD, H, M.ext, true);
-    face('+z', wx0, g0, 0, SILL, HEAD, M.ext, true); face('+z', g1, wx1, 0, SILL, HEAD, M.ext, true);
-    var glass = new THREE.Mesh(new THREE.PlaneGeometry((g1 - g0) * IN, (HEAD - SILL) * IN), new THREE.MeshBasicMaterial({color: eve ? 0x131a28 : 0xe6eff8, toneMapped:false}));
+    ewall('+z', wx0, wx1, 0, 0, SILL); ewall('+z', wx0, wx1, 0, HEAD, H);
+    ewall('+z', wx0, g0, 0, SILL, HEAD); ewall('+z', g1, wx1, 0, SILL, HEAD);
+    var glass = new THREE.Mesh(new THREE.PlaneGeometry((g1 - g0) * IN, (HEAD - SILL) * IN), clipped(new THREE.MeshBasicMaterial({color: eve ? 0x131a28 : 0xe6eff8, toneMapped:false})));
     glass.position.set((g0 + g1) / 2 * IN, (SILL + HEAD) / 2 * IN, -3.4 * IN); root.add(glass);
     var third = (g1 - g0) / 3;
     /* frame bars are one-sided like the wall, so they do not hang in front of the rooms in the whole-unit view */
@@ -319,16 +353,16 @@ function build(){
   solid(0, 10, 0, 19); solid(264, 274, 0, 20);
 
   /* outer walls */
-  face('+x', 19, 141, 0, 0, H, M.ext, true);
-  face('+x', 150, 292, 10, 0, H, M.ext, true);
-  face('-z', 10, 76, 292, 0, H, M.ext, true);
-  face('-z', 106, 165, 310, 0, H, M.ext, true);
-  face('-z', 169.5, 246, 295, 0, H, M.ext, true);
-  face('-x', 282, 295, 246, 0, H, M.ext, true);
-  face('-z', 246, 274, 282, 0, H, M.ext, true);
-  face('-x', 20, 141, 274, 0, H, M.ext, true);
-  face('-x', 145.5, 218, 274, 0, H, M.ext, true);
-  face('-x', 224, 282, 274, 0, H, M.ext, true);
+  ewall('+x', 19, 141, 0, 0, H);
+  ewall('+x', 150, 292, 10, 0, H);
+  ewall('-z', 10, 76, 292, 0, H);
+  ewall('-z', 106, 165, 310, 0, H);
+  ewall('-z', 169.5, 246, 295, 0, H);
+  ewall('-x', 282, 295, 246, 0, H);
+  ewall('-z', 246, 274, 282, 0, H);
+  ewall('-x', 20, 141, 274, 0, H);
+  ewall('-x', 145.5, 218, 274, 0, H);
+  ewall('-x', 224, 282, 274, 0, H);
 
   /* interior walls */
   solid(0, 34, 141, 150);                                   /* divider between living area and kitchen */
@@ -361,7 +395,7 @@ function build(){
   face('-z', 123, 159, 309.6, 0, 82, M.door); face('-z', 121.5, 123, 309.5, 0, 83.5, M.trim); face('-z', 159, 160.5, 309.5, 0, 83.5, M.trim); face('-z', 121.5, 160.5, 309.5, 82, 83.5, M.trim);
   bx(126, 130.5, 36, 36.8, 308.4, 309.5, M.black);
   /* sliding closet door on the bedroom side, with its rail running toward the bed wall */
-  bx(199, 231, 0.5, 81.5, 139.3, 140.6, M.door); bx(199, 262, 83, 84.4, 139.5, 140.8, M.black); bx(201.5, 202.3, 33, 42, 138.5, 139.3, M.black);
+  bx(199, 231, 0.5, 81.5, 139.3, 140.6, M.door); bx(199, 262, 83, 84.4, 139.5, 140.8, M.rail); bx(201.5, 202.3, 33, 42, 138.5, 139.3, M.black);
 
   /* ================= kitchen ================= */
   var CF = 34.5;
@@ -378,11 +412,13 @@ function build(){
   bx(10, 35.5, 0, 35.8, 231.2, 260.8, M.steel); bx(10, 35.6, 35.8, 36.15, 231.2, 260.8, M.glass);
   [[17, 238.5, 3.6], [17, 253.5, 4.4], [28, 238.5, 4.4], [28, 253.5, 3.6]].forEach(function(b){ cyl(b[2], b[2], 0.06, b[0], 36.15, b[1], std(0x303033, 0.4)).castShadow = false; });
   bx(35.5, 35.75, 7, 27, 233.5, 258.5, M.glass); bx(35.5, 35.75, 30.5, 35, 231.6, 260.4, M.glass); bx(35.75, 37, 28, 29, 233.5, 258.5, M.steel);
-  /* upper cabinets and hood */
-  bx(10, 22, 54, 94, 150, 231, M.cab); bx(10, 22, 54, 94, 261, 292, M.cab); bx(22, 46, 54, 94, 280, 292, M.cab);
-  bx(10, 22, 68, 94, 231, 261, M.cab); bx(10, 27, 62, 68, 231.3, 260.7, M.steel); bx(46, 76, 72, 94, 268, 292, M.cab);
-  [168, 186, 204, 222, 246, 276.5].forEach(function(z){ seamX(22, 54.3, 93.7, z - 0.1, z + 0.1); });
-  seamZ(280, 54.3, 93.7, 33.9, 34.1); seamZ(268, 72.3, 93.7, 60.9, 61.1);
+  /* upper cabinets and hood: left out when the walls are cut low, so the worktop shows */
+  if (!cut) {
+    bx(10, 22, 54, 94, 150, 231, M.cab); bx(10, 22, 54, 94, 261, 292, M.cab); bx(22, 46, 54, 94, 280, 292, M.cab);
+    bx(10, 22, 68, 94, 231, 261, M.cab); bx(10, 27, 62, 68, 231.3, 260.7, M.steel); bx(46, 76, 72, 94, 268, 292, M.cab);
+    [168, 186, 204, 222, 246, 276.5].forEach(function(z){ seamX(22, 54.3, 93.7, z - 0.1, z + 0.1); });
+    seamZ(280, 54.3, 93.7, 33.9, 34.1); seamZ(268, 72.3, 93.7, 60.9, 61.1);
+  }
   /* fridge */
   bx(46, 76, 0, 70, 262, 292, M.steel);
   seamZ(262, 26.8, 27.1, 46.2, 75.8); seamZ(262, 27.1, 69.8, 60.9, 61.1);
@@ -409,7 +445,7 @@ function build(){
   bx(220.5, 237.5, 14, 31, 287, 294.6, M.white);
   bx(170.5, 205, 0, 33, 273, 294.6, M.cab); bx(170, 205.5, 33, 34.5, 272.5, 294.8, M.counter); bx(180, 196, 34.5, 34.6, 277, 290, M.basin).castShadow = false;
   cyl(0.5, 0.5, 6, 188, 34.5, 291.8, M.black); bx(187.6, 188.4, 39.6, 40.3, 286.5, 291.8, M.black);
-  face('-z', 174, 202, 294.7, 42, 74, std(0xbfcad0, 0.15, {metalness:0.5}));
+  if (!cut) face('-z', 174, 202, 294.7, 42, 74, std(0xbfcad0, 0.15, {metalness:0.5}));
 
   /* ================= bedroom ================= */
   /* TARVA queen, head on the outer wall: 63 x 82.25, headboard 36.25, footboard 12.6. Local x runs across the bed, local z from head to foot. */
@@ -540,13 +576,17 @@ function build(){
     }
   }
 
+  /* closed doors and the big pieces you cannot walk through: bed, TV stand, kitchen run, fridge end, island */
+  BLOCKS.push([140, 145, 149, 179], [140, 145, 190, 214], [165, 169.5, 227, 257], [200, 230, 141, 145.5], [205, 233, 218, 224],
+    [191, 274, GAP, GAP + BEDW], [BX0, BX0 + s.d + 1, GAP + BEDW / 2 - s.w / 2, GAP + BEDW / 2 + s.w / 2], [10, 35.5, 150, 292], [35, 76, 262, 292], [68, 98, 172, 227]);
+
   /* ================= built-in lights =================
      Two ceiling lights in the kitchen, one in front of the front door, three in the bath, one in the closet,
      and a strip under the kitchen wall cabinets. Their exact spots are guessed. */
   var builtOn = eve && state.built === 'on';
   function glow(k){ return std(0xf7f5ee, 0.6, {emissive:0xffe2b8, emissiveIntensity: builtOn ? k : 0}); }
   function ceilingLight(x, z, r, power, angle, shadow){
-    var f = cyl(r, r, 1.1, x, H - 1.1, z, glow(1.8)); f.castShadow = false; f.receiveShadow = false;
+    if (!cut) { var f = cyl(r, r, 1.1, x, H - 1.1, z, glow(1.8)); f.castShadow = false; f.receiveShadow = false; }
     if (builtOn && power) {
       var sp = new THREE.SpotLight(0xffe6c4, power, 0, angle, 0.55, 2); sp.position.set(x * IN, (H - 1.5) * IN, z * IN); sp.target.position.set(x * IN, 0, z * IN);
       sp.castShadow = true; sp.shadow.mapSize.set(shadow, shadow); sp.shadow.bias = -0.002; sp.shadow.radius = 5; sp.shadow.camera.near = 0.1;
@@ -558,8 +598,10 @@ function build(){
   ceilingLight(136, 284, 5.5, 11, 1.15, 1024);
   ceilingLight(188, 256, 3, 0); ceilingLight(258, 252, 3, 0); ceilingLight(222, 256, 3, 14, 1.2, 512);   /* the three bath lights are lit as one */
   ceilingLight(229, 182, 4.5, 9, 1.2, 512);
-  [[150.5, 230.5], [261.5, 291.5]].forEach(function(u){ bx(19.6, 20.6, 53.5, 53.95, u[0], u[1], glow(2.4)).castShadow = false; });
-  bx(22, 45.5, 53.5, 53.95, 281, 282, glow(2.4)).castShadow = false;
+  if (!cut) {
+    [[150.5, 230.5], [261.5, 291.5]].forEach(function(u){ bx(19.6, 20.6, 53.5, 53.95, u[0], u[1], glow(2.4)).castShadow = false; });
+    bx(22, 45.5, 53.5, 53.95, 281, 282, glow(2.4)).castShadow = false;
+  }
   if (builtOn) [[21, 168], [21, 212], [24, 276]].forEach(function(u){ var ul = new THREE.PointLight(0xffe6c4, 1, 1.6, 2); ul.position.set(u[0] * IN, 51 * IN, u[1] * IN); root.add(ul); });
 
   /* ================= light ================= */
@@ -582,8 +624,9 @@ function build(){
   renderer.shadowMap.needsUpdate = true;
 }
 
-/* ---------- camera ---------- */
-var orbit = {t:new THREE.Vector3(), r:3, th:0, ph:1};
+/* ---------- camera ----------
+   Two ways to move. Whole-apartment views work like a map: turn, slide, zoom toward the pointer, double-click to centre.
+   Room views put you inside: look around from where you stand, walk, click the floor to go there. Walls stop you. */
 var VIEWS = {
   unit:    [[137, 345, -235], [137, 10, 150], 40],
   top:     [[137, 660, 155.6], [137, 0, 155], 34],
@@ -594,19 +637,49 @@ var VIEWS = {
   kit:     [[128, 62, 106], [42, 36, 242], 62],
   entry:   [[130, 62, 296], [80, 40, 10], 70]
 };
+function modeOf(v){ return v === 'unit' || v === 'top' || !VIEWS[v] ? 'orbit' : 'walk'; }
+var orbit = {t:new THREE.Vector3(), r:3, th:0, ph:1};
+var walk = {p:new THREE.Vector3(), yaw:0, pitch:0};
+var EYE = 62 * IN, BODY = 9;
+var ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+camera.rotation.order = 'YXZ';
+function clamp(v, a, b){ return Math.min(b, Math.max(a, v)); }
+
+var tweenId = 0;
+function stopTween(){ tweenId++; }
+var still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+function tween(ms, fn){
+  var id = ++tweenId, t0 = performance.now(); if (still) ms = 1;
+  (function tick(){
+    if (id !== tweenId) return;
+    var k = Math.min(1, (performance.now() - t0) / ms);
+    fn(k * k * (3 - 2 * k)); place(); draw();
+    if (k < 1) requestAnimationFrame(tick);
+  })();
+}
+
 function setView(){
+  stopTween();
   var v = VIEWS[state.view]; if (!v) { state.view = 'unit'; v = VIEWS.unit; }
   camera.fov = v[2];
-  var p = new THREE.Vector3(v[0][0] * IN, v[0][1] * IN, v[0][2] * IN);
-  orbit.t.set(v[1][0] * IN, v[1][1] * IN, v[1][2] * IN);
-  var d = p.clone().sub(orbit.t); orbit.r = d.length(); orbit.ph = Math.acos(d.y / orbit.r); orbit.th = Math.atan2(d.x, d.z);
-  place();
+  var p = new THREE.Vector3(v[0][0] * IN, v[0][1] * IN, v[0][2] * IN), t = new THREE.Vector3(v[1][0] * IN, v[1][1] * IN, v[1][2] * IN);
+  var d = p.clone().sub(t);
+  if (MODE === 'walk') { walk.p.copy(p); walk.yaw = Math.atan2(d.x, d.z); walk.pitch = Math.asin(-d.y / d.length()); }
+  else { orbit.t.copy(t); orbit.r = d.length(); orbit.ph = Math.acos(d.y / orbit.r); orbit.th = Math.atan2(d.x, d.z); }
+  place(); hint();
 }
 function place(){
-  orbit.ph = Math.min(Math.PI - 0.05, Math.max(0.002, orbit.ph)); orbit.r = Math.min(32, Math.max(0.4, orbit.r));
-  var s = Math.sin(orbit.ph);
-  camera.position.set(orbit.t.x + orbit.r * s * Math.sin(orbit.th), orbit.t.y + orbit.r * Math.cos(orbit.ph), orbit.t.z + orbit.r * s * Math.cos(orbit.th));
-  camera.lookAt(orbit.t); camera.updateProjectionMatrix();
+  if (MODE === 'walk') {
+    walk.pitch = clamp(walk.pitch, -1.2, 1.2);
+    camera.position.copy(walk.p); camera.rotation.set(walk.pitch, walk.yaw, 0);
+  } else {
+    orbit.ph = clamp(orbit.ph, 0.002, 1.5); orbit.r = clamp(orbit.r, 0.7, 32);
+    orbit.t.set(clamp(orbit.t.x, -1, 8), clamp(orbit.t.y, 0, 1.6), clamp(orbit.t.z, -1, 9));
+    var s = Math.sin(orbit.ph);
+    camera.position.set(orbit.t.x + orbit.r * s * Math.sin(orbit.th), orbit.t.y + orbit.r * Math.cos(orbit.ph), orbit.t.z + orbit.r * s * Math.cos(orbit.th));
+    camera.lookAt(orbit.t);
+  }
+  camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 }
 function resize(){
   var w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
@@ -617,25 +690,197 @@ function draw(){ renderer.render(scene, camera); placeLabels(); }
 var queued = false;
 function render(){ if (queued) return; queued = true; requestAnimationFrame(function(){ queued = false; draw(); }); }
 
-var drag = null;
-canvas.addEventListener('pointerdown', function(e){ drag = {x:e.clientX, y:e.clientY}; try { canvas.setPointerCapture(e.pointerId); } catch (err) {} });
+/* what is under a point of the screen */
+function aim(cx, cy){
+  var r = canvas.getBoundingClientRect();
+  ndc.set((cx - r.left) / r.width * 2 - 1, 1 - (cy - r.top) / r.height * 2);
+  ray.setFromCamera(ndc, camera);
+}
+function pick(cx, cy){
+  aim(cx, cy);
+  var hits = ray.intersectObject(root, true);
+  for (var i = 0; i < hits.length; i++) {
+    var o = hits[i].object, m = o.material;
+    if (!o.isMesh || (m && m.userData && m.userData.ghost) || hits[i].point.y > CUTY + 0.001) continue;
+    return hits[i].point;
+  }
+  return null;
+}
+function ground(cx, cy, y){
+  aim(cx, cy);
+  var d = ray.ray.direction, o = ray.ray.origin; if (d.y > -0.04) return null;
+  var k = (y - o.y) / d.y; return new THREE.Vector3(o.x + d.x * k, y, o.z + d.z * k);
+}
+
+/* map-style moves */
+function zoomAt(f, cx, cy){
+  var r0 = orbit.r; orbit.r = clamp(r0 * f, 0.7, 32); f = orbit.r / r0;
+  var g = cx == null ? null : ground(cx, cy, orbit.t.y);
+  if (g) { g.sub(orbit.t); if (g.length() > r0 * 1.5) g.setLength(r0 * 1.5); orbit.t.addScaledVector(g, 1 - f); }
+}
+function slide(dx, dy){
+  var k = 2 * orbit.r * Math.tan(camera.fov * Math.PI / 360) / canvas.clientHeight, c = Math.max(0.35, Math.cos(orbit.ph));
+  var sn = Math.sin(orbit.th), cs = Math.cos(orbit.th);
+  orbit.t.x += -cs * dx * k - sn * dy * k / c;
+  orbit.t.z += sn * dx * k - cs * dy * k / c;
+}
+function centreOn(cx, cy){
+  var g = pick(cx, cy) || ground(cx, cy, orbit.t.y); if (!g) return;
+  var t0 = orbit.t.clone(), t1 = new THREE.Vector3(g.x, Math.min(g.y, 1.2), g.z), r0 = orbit.r, r1 = Math.max(1.8, r0 * 0.6);
+  tween(320, function(e){ orbit.t.lerpVectors(t0, t1, e); orbit.r = r0 + (r1 - r0) * e; });
+}
+
+/* walking: walls and the big pieces stop you, and you slide along them */
+function blocked(x, z, fx, fz){
+  for (var i = 0; i < BLOCKS.length; i++) {
+    var b = BLOCKS[i];
+    if (x > b[0] - BODY && x < b[1] + BODY && z > b[2] - BODY && z < b[3] + BODY &&
+        !(fx > b[0] - BODY && fx < b[1] + BODY && fz > b[2] - BODY && fz < b[3] + BODY)) return true;
+  }
+  return x < 2 || x > 272 || z < 2 || z > 308;
+}
+function stepBy(dx, dz){
+  var n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / 3) || 1, sx = dx / n, sz = dz / n, x = walk.p.x / IN, z = walk.p.z / IN;
+  for (var i = 0; i < n; i++) {
+    if (!blocked(x + sx, z + sz, x, z)) { x += sx; z += sz; }
+    else if (sx && !blocked(x + sx, z, x, z)) x += sx;
+    else if (sz && !blocked(x, z + sz, x, z)) z += sz;
+    else break;
+  }
+  walk.p.x = x * IN; walk.p.z = z * IN;
+}
+function forward(inches, side){
+  var sn = Math.sin(walk.yaw), cs = Math.cos(walk.yaw);
+  if (side) stepBy(cs * inches, -sn * inches); else stepBy(-sn * inches, -cs * inches);
+  walk.p.y += (EYE - walk.p.y) * 0.25;
+}
+function goTo(cx, cy){
+  var h = pick(cx, cy); if (!h) return;
+  var dx = (h.x - walk.p.x) / IN, dz = (h.z - walk.p.z) / IN, len = Math.hypot(dx, dz); if (len < 4) return;
+  var go = h.y > 4 * IN ? Math.max(0, len - 26) : len; if (go < 2) return;
+  var ux = dx / len, uz = dz / len, y0 = walk.p.y, done = 0;
+  tween(Math.min(1100, 260 + go * 7), function(e){ var want = go * e; stepBy(ux * (want - done), uz * (want - done)); done = want; walk.p.y = y0 + (EYE - y0) * e; });
+}
+
+/* the line of help at the foot of the view: shown on arrival and on each change of view, then it fades out of the way */
+var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches), hintT = 0;
+function hint(msg){
+  var h = byId('hint');
+  h.textContent = msg || (MODE === 'walk'
+    ? (coarse ? 'Drag to look. Tap the floor to walk there. Pinch to move.' : 'Drag to look. Click the floor to walk there. Scroll or arrow keys to move.')
+    : (coarse ? 'Drag to turn. Two fingers slide and zoom. Double-tap to centre.' : 'Drag to turn, right-drag to slide, scroll to zoom, double-click to centre.'));
+  h.classList.remove('off'); clearTimeout(hintT);
+  hintT = setTimeout(function(){ if (msg) hint(); else h.classList.add('off'); }, msg ? 2600 : 8000);
+}
+function flash(msg){ hint(msg); }
+canvas.addEventListener('pointerenter', function(e){ if (e.pointerType === 'mouse' && !count()) hint(); });
+
+/* pointer: one finger or the mouse turns, two fingers or right-drag slide, pinch zooms */
+var ptrs = {}, drag = null, gest = null, lastTap = null, armed = false;
+function count(){ return Object.keys(ptrs).length; }
+function pair(){
+  var k = Object.keys(ptrs), a = ptrs[k[0]], b = ptrs[k[1]];
+  return {d:Math.hypot(a.x - b.x, a.y - b.y) || 1, x:(a.x + b.x) / 2, y:(a.y + b.y) / 2};
+}
+function tap(x, y){
+  var now = performance.now(), dbl = lastTap && now - lastTap.t < 380 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30;
+  lastTap = dbl ? null : {t:now, x:x, y:y};
+  if (MODE === 'walk') goTo(x, y); else if (dbl) centreOn(x, y);
+}
+canvas.addEventListener('pointerdown', function(e){
+  stopTween(); armed = true;
+  if ((e.pointerType === 'touch') !== coarse) { coarse = !coarse; hint(); }
+  ptrs[e.pointerId] = {x:e.clientX, y:e.clientY};
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  if (count() === 1) drag = {x:e.clientX, y:e.clientY, t:performance.now(), moved:0, slide:e.button === 2 || e.button === 1 || e.shiftKey};
+  else if (count() === 2) { drag = null; gest = pair(); }
+});
 canvas.addEventListener('pointermove', function(e){
-  if (!drag) return;
-  orbit.th -= (e.clientX - drag.x) * 0.006; if (e.pointerType !== 'touch') orbit.ph -= (e.clientY - drag.y) * 0.006;
-  drag.x = e.clientX; drag.y = e.clientY; place(); render();
+  var p = ptrs[e.pointerId]; if (!p) return;
+  p.x = e.clientX; p.y = e.clientY;
+  if (gest && count() === 2) {
+    var g = pair();
+    if (MODE === 'walk') forward((g.d - gest.d) * 0.35);
+    else { zoomAt(gest.d / g.d, g.x, g.y); slide(g.x - gest.x, g.y - gest.y); }
+    gest = g;
+  } else if (drag) {
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (MODE === 'walk') { var k = 2.8 * Math.tan(camera.fov * Math.PI / 360) / canvas.clientHeight; walk.yaw += dx * k; walk.pitch += dy * k; }
+    else if (drag.slide) slide(dx, dy);
+    else { orbit.th -= dx * 0.006; orbit.ph -= dy * 0.006; }
+  } else return;
+  place(); render();
 });
-['pointerup', 'pointercancel'].forEach(function(n){ canvas.addEventListener(n, function(){ drag = null; }); });
+['pointerup', 'pointercancel'].forEach(function(n){
+  canvas.addEventListener(n, function(e){
+    if (!ptrs[e.pointerId]) return;
+    delete ptrs[e.pointerId];
+    var left = Object.keys(ptrs);
+    if (!left.length) {
+      if (n === 'pointerup' && drag && drag.moved < 8 && performance.now() - drag.t < 450) tap(e.clientX, e.clientY);
+      drag = null; gest = null;
+    } else if (left.length === 1) { gest = null; drag = {x:ptrs[left[0]].x, y:ptrs[left[0]].y, t:0, moved:99, slide:false}; }
+  });
+});
+canvas.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+
+/* the wheel zooms once the view is in use, so scrolling the page past it never gets caught */
+document.addEventListener('pointerdown', function(e){ if (!canvas.parentNode.parentNode.contains(e.target)) armed = false; }, true);
+document.addEventListener('wheel', function(e){ if (e.target !== canvas) armed = false; }, {capture:true, passive:true});
+canvas.addEventListener('wheel', function(e){
+  var free = armed || e.ctrlKey || document.fullscreenElement || document.documentElement.scrollHeight - window.innerHeight < 60;
+  if (!free) { flash('Click the view once, then scrolling zooms it.'); return; }
+  e.preventDefault(); stopTween();
+  var dy = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 400 : 1) * (e.ctrlKey ? 6 : 1);
+  dy = clamp(dy, -240, 240);
+  if (MODE === 'walk') forward(-dy * 0.11); else zoomAt(Math.exp(dy * 0.0014), e.clientX, e.clientY);
+  place(); render();
+}, {passive:false});
+
 canvas.addEventListener('keydown', function(e){
-  var k = {ArrowLeft:[0.08, 0], ArrowRight:[-0.08, 0], ArrowUp:[0, -0.06], ArrowDown:[0, 0.06]}[e.key]; if (!k) return;
-  e.preventDefault(); orbit.th += k[0]; orbit.ph += k[1]; place(); render();
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  var k = e.key.length === 1 ? e.key.toLowerCase() : e.key, used = true;
+  if (MODE === 'walk') {
+    if (k === 'ArrowUp' || k === 'w') forward(10);
+    else if (k === 'ArrowDown' || k === 's') forward(-10);
+    else if (k === 'ArrowLeft') walk.yaw += 0.12;
+    else if (k === 'ArrowRight') walk.yaw -= 0.12;
+    else if (k === 'a') forward(-8, true);
+    else if (k === 'd') forward(8, true);
+    else used = false;
+  } else {
+    var a = {ArrowLeft:[1, 0], ArrowRight:[-1, 0], ArrowUp:[0, 1], ArrowDown:[0, -1]}[k];
+    if (a && e.shiftKey) slide(a[0] * 40, a[1] * 40);
+    else if (a) { orbit.th += a[0] * 0.08; orbit.ph -= a[1] * 0.06; }
+    else if (k === '+' || k === '=') zoomAt(0.85);
+    else if (k === '-') zoomAt(1.18);
+    else used = false;
+  }
+  if (!used) return;
+  e.preventDefault(); stopTween(); place(); render();
 });
-byId('zoomin').addEventListener('click', function(){ orbit.r *= 0.85; place(); render(); });
-byId('zoomout').addEventListener('click', function(){ orbit.r *= 1.18; place(); render(); });
+function nudge(dir){ stopTween(); if (MODE === 'walk') forward(dir * 14); else zoomAt(dir > 0 ? 0.8 : 1.25); place(); render(); }
+byId('zoomin').addEventListener('click', function(){ nudge(1); });
+byId('zoomout').addEventListener('click', function(){ nudge(-1); });
+byId('reset').addEventListener('click', function(){ setView(); render(); });
+
+/* full screen, where the browser allows it */
+var viewBox = canvas.parentNode, fullBtn = byId('full');
+if (!viewBox.requestFullscreen || document.fullscreenEnabled === false) fullBtn.hidden = true;
+fullBtn.addEventListener('click', function(){
+  try {
+    var p = document.fullscreenElement ? document.exitFullscreen() : viewBox.requestFullscreen();
+    if (p && p.catch) p.catch(function(){ fullBtn.hidden = true; });
+  } catch (err) { fullBtn.hidden = true; }
+});
+document.addEventListener('fullscreenchange', function(){ fullBtn.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'; resize(); render(); });
+
 if (window.ResizeObserver) new ResizeObserver(function(){ resize(); render(); }).observe(canvas);
 window.addEventListener('resize', function(){ resize(); render(); });
 
 function start(){ sync(); build(); resize(); setView(); render(); }
-window.__room = {set:function(patch){ for (var k in patch) state[k] = patch[k]; sync(); build(); setView(); draw(); }};
+window.__room = {set:function(patch){ for (var k in patch) state[k] = patch[k]; sync(); build(); setView(); draw(); }, orbit:orbit, walk:walk, mode:function(){ return MODE; }};
 start();
 })();
 </script>
